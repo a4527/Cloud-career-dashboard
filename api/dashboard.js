@@ -6,7 +6,18 @@ const dateValue=p=>p?.date?.end||p?.date?.start||null;
 function kstToday(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
 async function queryAll(id,token){let cursor,rows=[];do{const response=await fetch('https://api.notion.com/v1/data_sources/'+encodeURIComponent(id)+'/query',{method:'POST',headers:{Authorization:'Bearer '+token,'Notion-Version':'2025-09-03','Content-Type':'application/json'},body:JSON.stringify({page_size:100,...cursor?{start_cursor:cursor}:{}})});if(!response.ok)throw Error('Notion '+response.status+': '+(await response.text()).slice(0,200));const result=await response.json();rows.push(...(result.results||[]));cursor=result.has_more?result.next_cursor:null}while(cursor&&rows.length<5000);return rows;}
 function tally(rows,key){const map=new Map();rows.forEach(j=>(j[key]||[]).forEach(name=>map.set(name,(map.get(name)||0)+1)));return [...map].map(([name,count])=>({name,count})).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,'ko'));}
-function expClass(j){if(j.junior)return '신입 가능';const s=j.experience.toLowerCase().replace(/\\s/g,'');if(!s||s.includes('무관'))return '미확인/무관';const m=s.match(/(\\d+)(?:년|년차)(이상|~|-)?/);if(m){return '경력 '+m[1]+'년'+(m[2]==='이상'?' 이상':(m[2]==='~'||m[2]==='-'?' 이상':'')}}if(s.includes('경력'))return '경력 연차 미상';return '미확인/무관';}
+function expClass(j) {
+  if (j.junior) return '신입 가능';
+  const s = (j.experience || '').toLowerCase().replace(/\s/g, '');
+  if (!s || s.includes('무관')) return '미확인/무관';
+  const m = s.match(/(\d+)(?:년|년차)(이상|~|-)?/);
+  if (m) {
+    return '경력 ' + m[1] + '년' +
+      (m[2] === '이상' || m[2] === '~' || m[2] === '-' ? ' 이상' : '');
+  }
+  if (s.includes('경력')) return '경력 연차 미상';
+  return '미확인/무관';
+}
 function aggregate(raw){const today=kstToday();const jobs=raw.filter(o=>txt(o.properties?.['기업명']) && txt(o.properties?.['직무'])).map(o=>{const p=o.properties||{};return {junior:p['신입 가능']?.checkbox===true,experience:txt(p['경력 조건']),role:txt(p['직무'])||'미분류',status:txt(p['모집 상태']),verified:txt(p['검증 상태'])==='원문 확인',deadline:dateValue(p['마감일']),duties:multi(p['담당 업무']),traits:multi(p['인재상 키워드']),required:multi(p['필수 역량']),preferred:multi(p['우대 역량']),mentioned:multi(p['기타 언급']),stack:multi(p['기술 스택'])}});
 const confirmed=jobs.filter(j=>j.verified);
 const active=confirmed.filter(j=>j.status==='모집 중'&&j.deadline&&j.deadline.slice(0,10)>=today);
