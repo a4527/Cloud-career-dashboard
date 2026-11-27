@@ -33,6 +33,46 @@ function dutyCategories(duties){
   }
   return [...result];
 }
+
+const techCategories=[
+  {name:'클라우드 플랫폼',match:['AWS','Azure','GCP','Google Cloud','Amazon Web Services']},
+  {name:'컨테이너·오케스트레이션',match:['Docker','Kubernetes','K8s','EKS','ECS','Helm','OpenShift','Containerd']},
+  {name:'IaC·자동화',match:['Terraform','Ansible','Pulumi','CloudFormation','CDK','AWS CDK']},
+  {name:'CI/CD·GitOps',match:['GitHub Actions','GitLab CI','Jenkins','ArgoCD','Argo CD','FluxCD','CodePipeline','CodeBuild','CodeDeploy']},
+  {name:'모니터링·관측성',match:['Prometheus','Grafana','CloudWatch','OpenTelemetry','Datadog','ELK','Elastic Stack','Loki','Sentry']},
+  {name:'OS·네트워크',match:['Linux','Network','네트워크','Nginx','TCP/IP','VPC','DNS']},
+  {name:'프로그래밍',match:['Python','Go','Golang','Java','Bash','Shell','JavaScript','TypeScript','Node.js']},
+  {name:'보안·IAM',match:['IAM','DevSecOps','Security','보안','Vault','WAF','Cognito']},
+  {name:'데이터·AI 인프라',match:['RDS','PostgreSQL','Redis','MySQL','Kafka','Bedrock','SageMaker','MLOps','MongoDB']}
+];
+const techAliases={'k8s':'Kubernetes','kubernetes':'Kubernetes','argocd':'Argo CD','argocdgitops':'Argo CD','golang':'Go','googlecloud':'GCP','amazonwebservices':'AWS','awscdk':'AWS CDK','elasticstack':'ELK','nodejs':'Node.js'};
+const techKey=s=>String(s||'').toLowerCase().replace(/[^a-z0-9가-힣]/g,'');
+const techCategoryIndex=new Map(techCategories.flatMap(g=>g.match.map(t=>[techKey(t),g.name])));
+const normalizeTech=s=>techAliases[techKey(s)]||String(s).trim();
+function groupSkills(confirmed){
+  const buckets=new Map(techCategories.map(g=>[g.name,{name:g.name,count:0,skills:new Map()}]));
+  const unknown={name:'기타 기술',count:0,skills:new Map()};
+  for(const job of confirmed){
+    const required=new Set(job.required.map(normalizeTech)),preferred=new Set(job.preferred.map(normalizeTech)),mentioned=new Set(job.mentioned.map(normalizeTech));
+    const names=new Set([...job.stack,...job.required,...job.preferred,...job.mentioned].map(normalizeTech).filter(Boolean));
+    const groupsSeen=new Set();
+    for(const name of names){
+      const groupName=techCategoryIndex.get(techKey(name))||'기타 기술';
+      const target=groupName==='기타 기술'?unknown:buckets.get(groupName);
+      groupsSeen.add(groupName);
+      const entry=target.skills.get(name)||{name,required:0,preferred:0,mentioned:0};
+      if(required.has(name))entry.required++;else if(preferred.has(name))entry.preferred++;else entry.mentioned++;
+      target.skills.set(name,entry);
+    }
+    for(const groupName of groupsSeen)(groupName==='기타 기술'?unknown:buckets.get(groupName)).count++;
+  }
+  const grouped=[...buckets.values(),unknown].filter(g=>g.count>0).map(g=>({
+    name:g.name,count:g.count,
+    skills:[...g.skills.values()].sort((a,b)=>(b.required+b.preferred+b.mentioned)-(a.required+a.preferred+a.mentioned)||a.name.localeCompare(b.name,'ko'))
+  })).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,'ko'));
+  return grouped;
+}
+
 function expClass(j) {
   if (j.junior) return '신입 가능';
   const s = (j.experience || '').toLowerCase().replace(/\s/g, '');
@@ -52,8 +92,7 @@ const experienceOrder=['신입 가능','경력 연차 미상','미확인/무관'
 const map=new Map(experienceOrder.map(k=>[k,0]));jobs.forEach(j=>{const k=expClass(j);map.set(k,(map.get(k)||0)+1)});
 const types=jobs.map(j=>({...j,roles:[roleCategory(j.role)]}));
 const normalizedDuties=confirmed.map(j=>({...j,duties:dutyCategories(j.duties)}));
-const perTech=new Map();
-confirmed.forEach(j=>{const a=new Set(j.required),b=new Set(j.preferred),c=new Set(j.mentioned);const all=new Set([...j.stack,...a,...b,...c]);for(const t of all){let p=perTech.get(t)||{name:t,required:0,preferred:0,mentioned:0};if(a.has(t))p.required++;else if(b.has(t))p.preferred++;else p.mentioned++;perTech.set(t,p)}});
-return {asOf:today,totals:{active:active.length,all:jobs.length,verified:confirmed.length,unverified:jobs.length-confirmed.length,activeUnknown:confirmed.filter(j=>j.status==='모집 중'&&!j.deadline).length},experience:[...map].map(([name,count])=>({name,count})),roles:tally(types,'roles'),duties:tally(normalizedDuties,'duties'),skills:[...perTech.values()].sort((a,b)=>(b.required+b.preferred+b.mentioned)-(a.required+a.preferred+a.mentioned)),traits:tally(confirmed,'traits'),coverage:{duties:confirmed.filter(j=>j.duties.length).length,traits:confirmed.filter(j=>j.traits.length).length,skills:confirmed.filter(j=>j.stack.length||j.required.length||j.preferred.length||j.mentioned.length).length}};
+const skillGroups=groupSkills(confirmed);
+return {asOf:today,totals:{active:active.length,all:jobs.length,verified:confirmed.length,unverified:jobs.length-confirmed.length,activeUnknown:confirmed.filter(j=>j.status==='모집 중'&&!j.deadline).length},experience:[...map].map(([name,count])=>({name,count})),roles:tally(types,'roles'),duties:tally(normalizedDuties,'duties'),skills:skillGroups.flatMap(g=>g.skills),skillGroups,traits:tally(confirmed,'traits'),coverage:{duties:confirmed.filter(j=>j.duties.length).length,traits:confirmed.filter(j=>j.traits.length).length,skills:confirmed.filter(j=>j.stack.length||j.required.length||j.preferred.length||j.mentioned.length).length}};
 }
 export default async function handler(req,res){res.setHeader('Cache-Control','public, s-maxage=60, stale-while-revalidate=300');if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});if(!process.env.NOTION_TOKEN||!process.env[ID_KEY])return res.status(503).json({error:'Notion environment variables missing'});try{const rows=await queryAll(process.env[ID_KEY],process.env.NOTION_TOKEN);return res.status(200).json(aggregate(rows))}catch(err){console.error(err);return res.status(502).json({error:'Notion API request failed'})}}
