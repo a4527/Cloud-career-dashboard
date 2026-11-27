@@ -1,4 +1,4 @@
-const IDS = {jobs:'NOTION_JOBS_ID',skills:'NOTION_SKILLS_ID',tech:'NOTION_TECH_ID',companies:'NOTION_COMPANIES_ID',interviews:'NOTION_INTERVIEWS_ID',roadmap:'NOTION_ROADMAP_ID'};
+const IDS = {skills:'NOTION_SKILLS_ID',tech:'NOTION_TECH_ID',roadmap:'NOTION_ROADMAP_ID'};
 async function readDataSource(id,token){
   const all=[];let cursor;
   do{
