@@ -37,8 +37,8 @@ function dutyCategories(duties){
 const techCategories=[
   {name:'클라우드 플랫폼',match:['AWS','Azure','GCP','Google Cloud','Amazon Web Services']},
   {name:'컨테이너·오케스트레이션',match:['Docker','Kubernetes','K8s','EKS','ECS','Helm','OpenShift','Containerd']},
-  {name:'IaC·자동화',match:['Terraform','Ansible','Pulumi','CloudFormation','CDK','AWS CDK']},
-  {name:'CI/CD·GitOps',match:['GitHub Actions','GitLab CI','Jenkins','ArgoCD','Argo CD','FluxCD','CodePipeline','CodeBuild','CodeDeploy']},
+  {name:'IaC·자동화',match:['IaC','Infrastructure as Code','Terraform','Ansible','Pulumi','CloudFormation','CDK','AWS CDK']},
+  {name:'버전 관리·CI/CD·GitOps',match:['Git','GitOps','CI/CD','CICD','Continuous Integration','Continuous Delivery','GitHub Actions','GitLab CI','Jenkins','ArgoCD','Argo CD','FluxCD','CodePipeline','CodeBuild','CodeDeploy']},
   {name:'모니터링·관측성',match:['Prometheus','Grafana','CloudWatch','OpenTelemetry','Datadog','ELK','Elastic Stack','Loki','Sentry']},
   {name:'OS·네트워크',match:['Linux','Network','네트워크','Nginx','TCP/IP','VPC','DNS']},
   {name:'프로그래밍',match:['Python','Go','Golang','Java','Bash','Shell','JavaScript','TypeScript','Node.js']},
