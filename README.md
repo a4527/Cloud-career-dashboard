@@ -10,3 +10,5 @@ Notion-backed dashboard for tracking cloud engineering roles, skills and learnin
 4. Redeploy and open the Vercel URL; use the Notion Embed block to embed the URL.
 
 The server-side Notion API integration must be granted read access to the underlying databases.
+
+https://vercel.com/cloud-career-dashboard
