@@ -1,36 +1,55 @@
 <!doctype html>
-<html lang="ko">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cloud Career Dashboard</title>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cloud Career Insights</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
 <style>
-:root{font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;color:#202938;background:#f7f9fc}*{box-sizing:border-box}body{margin:0}.wrap{max-width:1100px;margin:auto;padding:28px 18px}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:25px;margin:0}h2{font-size:17px;margin:0 0 14px}.muted{color:#637184;font-size:13px}.card{background:#fff;border:1px solid #e0e6ee;border-radius:13px;padding:20px;min-width:0}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:24px 0}.stat strong{display:block;font-size:28px;margin-top:8px}.plots{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}.plot{height:310px;position:relative}button,input,select{font:inherit;border:1px solid #cbd5e1;border-radius:8px;padding:9px 11px;background:#fff;color:#243044}button{cursor:pointer}button:hover{background:#edf2f7}button:disabled{opacity:.4;cursor:not-allowed}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.error{background:#fff2f0;color:#a52d24;padding:12px;border:1px solid #edb9b0;border-radius:8px;margin-top:15px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:11px 8px;border-bottom:1px solid #e6ebf0;vertical-align:top}th{color:#64748b;font-weight:600}td a{color:#3566a9}.tablewrap{overflow:auto}.pager{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:15px}.tag{display:inline-block;padding:3px 8px;border-radius:99px;background:#eef2f6;font-size:12px}@media(max-width:740px){.stats{grid-template-columns:repeat(2,1fr)}.plots{grid-template-columns:1fr}.wrap{padding:18px 12px}} 
-</style>
-</head>
-<body><div class="wrap">
-<header><div><h1>☁ Cloud Career Dashboard</h1><div class="muted">Notion과 연결된 클라우드 채용 · 학습 통계</div></div><button id="refresh">새로고침</button></header>
-<div id="error" hidden class="error"></div>
-<section class="stats"><div class="card stat"><span class="muted">채용공고</span><strong id="jobCount">–</strong></div><div class="card stat"><span class="muted">신입 가능</span><strong id="juniorCount">–</strong></div><div class="card stat"><span class="muted">요구 역량</span><strong id="skillCount">–</strong></div><div class="card stat"><span class="muted">면접 질문</span><strong id="interviewCount">–</strong></div></section>
-<section class="plots"><div class="card"><h2>요구 역량 빈도</h2><div class="plot"><canvas id="skills"></canvas></div></div><div class="card"><h2>직무 분포</h2><div class="plot"><canvas id="roles"></canvas></div></div></section>
-<section class="card"><h2>채용공고</h2><div class="controls"><input id="search" placeholder="기업명 또는 직무 검색" aria-label="검색"><select id="type" aria-label="경력 필터"><option value="all">전체</option><option value="junior">신입 가능</option><option value="career">경력</option></select></div><div class="tablewrap"><table><thead><tr><th>기업</th><th>직무</th><th>경력</th><th>마감일</th><th>상태</th></tr></thead><tbody id="rows"><tr><td colspan="5">데이터를 불러오는 중…</td></tr></tbody></table></div><div class="pager"><span class="muted" id="pageLabel">–</span><button id="prev">이전</button><button id="next">다음</button></div></section>
-<p class="muted" id="updated"></p></div>
-<script>
-const $=id=>document.getElementById(id);
-let jobs=[],page=1,skillChart,roleChart;
-const propText=p=>!p?'':p.type==='title'?(p.title||[]).map(x=>x.plain_text).join(''):p.type==='rich_text'?(p.rich_text||[]).map(x=>x.plain_text).join(''):p.type==='select'?(p.select?.name||''):p.type==='url'?(p.url||''):p.type==='date'?(p.date?.start||''):p.type==='checkbox'?(p.checkbox?'예':'아니오'):p.type==='number'?String(p.number??''):'';
-const pick=(o,...names)=>names.map(n=>propText(o?.properties?.[n])).find(Boolean)||'';
-const safe=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
-const norm=o=>({company:pick(o,'기업명','회사','Company'),role:pick(o,'직무','이름','Name'),experience:pick(o,'경력 조건','경력'),junior:o.properties?.['신입 가능']?.checkbox===true,deadline:pick(o,'마감일'),status:pick(o,'모집 상태','검증 상태'),url:pick(o,'URL','공고 링크')});
-function renderTable(){const query=$('search').value.toLowerCase().trim(),t=$('type').value;let filtered=jobs.filter(x=>(x.company+' '+x.role).toLowerCase().includes(query)&&(t==='all'||(t==='junior'?x.junior:!x.junior)));let pages=Math.max(1,Math.ceil(filtered.length/8));page=Math.min(page,pages);const slice=filtered.slice((page-1)*8,page*8);$('rows').innerHTML=slice.length?slice.map(x=>'<tr><td>'+safe(x.company)+'</td><td>'+(x.url&&/^https:\/\//.test(x.url)?'<a target="_blank" rel="noopener noreferrer" href="'+safe(x.url)+'">'+safe(x.role)+'</a>':safe(x.role))+'</td><td>'+safe(x.experience|| (x.junior?'신입 가능':'미확인'))+'</td><td>'+safe(x.deadline)+'</td><td><span class="tag">'+safe(x.status)+'</span></td></tr>').join(''):'<tr><td colspan="5">해당 공고 없음</td></tr>';$('pageLabel').textContent=page+' / '+pages+' (총 '+filtered.length+'건)';$('prev').disabled=page===1;$('next').disabled=page===pages}
-function chart(id,old,config){old?.destroy();return new Chart($(id),config)}
-async function load(){try{$('error').hidden=true;
-const res=await fetch('/api/dashboard',{cache:'no-store'});if(!res.ok){throw new Error('데이터 조회 실패 ('+res.status+'). Vercel 환경변수와 Notion Integration 권한을 확인하세요.')}const data=await res.json();jobs=(data.jobs||[]).map(norm);$('jobCount').textContent=jobs.length;$('juniorCount').textContent=jobs.filter(x=>x.junior).length;$('skillCount').textContent=(data.skills||[]).length;$('interviewCount').textContent=(data.interviews||[]).length;
-const skills=(data.skills||[]).map(o=>({name:pick(o,'역량','이름'),count:o.properties?.['합계']?.number||0})).sort((a,b)=>b.count-a.count).slice(0,12);
-skillChart=chart('skills',skillChart,{type:'bar',data:{labels:skills.map(x=>x.name),datasets:[{label:'공고 수',data:skills.map(x=>x.count),backgroundColor:'#7499c4',borderRadius:4}]},options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{beginAtZero:true,ticks:{precision:0}}}}});
-const counts={};jobs.forEach(x=>{const role=x.role||'기타';counts[role]=(counts[role]||0)+1});const roles=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,8);
-roleChart=chart('roles',roleChart,{type:'doughnut',data:{labels:roles.map(x=>x[0]),datasets:[{data:roles.map(x=>x[1]),backgroundColor:['#7195bc','#88b9aa','#e6b978','#a79bc8','#d69d9d','#90b3d7','#b4c7a7','#c7b7a6']}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}}}});
-page=1;renderTable();$('updated').textContent='마지막 조회: '+new Date().toLocaleString('ko-KR');
-}catch(err){$('error').textContent=err.message;$('error').hidden=false;}}
-$('refresh').onclick=load;$('search').oninput=()=>{page=1;renderTable()};$('type').onchange=()=>{page=1;renderTable()};$('prev').onclick=()=>{page--;renderTable()};$('next').onclick=()=>{page++;renderTable()};window.addEventListener('load',load);
+:root{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#243447;background:#f7f9fc}*{box-sizing:border-box}body{margin:0}.wrap{max-width:1120px;margin:auto;padding:24px 16px 36px}h1{font-size:24px;margin:0 0 4px}h2{font-size:16px;margin:0 0 14px}p{margin:0}.muted{color:#64748b;font-size:12px;line-height:1.6}header{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.card{background:white;border:1px solid #dfe7ef;border-radius:12px;padding:18px;min-width:0}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0 12px}.stats strong{display:block;font-size:27px;margin-top:5px}.plots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.plot{height:320px;position:relative}.tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:12px}.select,button{font:inherit;border-radius:8px;border:1px solid #cad5e3;background:white;color:inherit;padding:7px 10px}button{cursor:pointer}button:hover{background:#edf3f8}.error{margin:12px 0;padding:12px;color:#9f2722;background:#fff2ef;border:1px solid #eac0ba;border-radius:8px}.warn{color:#7b5b20;background:#fff8e8;padding:10px 12px;border:1px solid #f0d9a6;border-radius:8px;font-size:12px;margin:10px 0 14px}.road{display:grid;gap:10px}.roaditem{display:flex;align-items:center;gap:9px;font-size:13px}.roaditem a{color:#315f97;text-decoration:none}.pill{padding:3px 7px;border-radius:6px;font-size:11px;background:#edf3f8;color:#527296}.done{background:#e9f4ec;color:#377050}.progress{height:7px;border-radius:7px;background:#e8eef5;overflow:hidden;flex:1}.fill{height:100%;background:#81ac96}.footer{margin-top:12px}select{max-width:100%}@media(max-width:700px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.plots{grid-template-columns:1fr}.wrap{padding:16px 12px}.plot{height:290px}}
+</style></head><body><main class="wrap">
+<header><div><h1>☁ Cloud Career Insights</h1><p class="muted">채용시장 기술 수요 · 역량 분석 · 학습 진행도</p></div><button id="refresh">데이터 새로고침</button></header>
+<div id="error" hidden class="error"></div><div id="notice" class="warn">기존 Notion 집계에는 원문 미검증 자료가 포함될 수 있어요. 검증 공고 수와 통계 분모를 확인하세요.</div>
+<section class="stats">
+<div class="card"><span class="muted">분석된 기술 스택</span><strong id="techCount">–</strong></div>
+<div class="card"><span class="muted">요구 역량 유형</span><strong id="skillCount">–</strong></div>
+<div class="card"><span class="muted">검증 공고 기준</span><strong id="verifiedCount">–</strong></div>
+<div class="card"><span class="muted">학습 완료</span><strong id="progressCount">–</strong></div>
+</section>
+<div class="tools"><label for="audience">비교 대상</label><select id="audience"><option value="all">전체</option><option value="junior">신입</option><option value="career">경력</option></select><span class="muted" id="denominator"></span></div>
+<section class="plots">
+<div class="card"><h2>기술 스택별 수요</h2><div class="plot"><canvas id="techChart"></canvas></div><p class="muted">공고별 언급 횟수 · 상위 12개 기술</p></div>
+<div class="card"><h2>요구 역량: 필수 / 우대 / 기타</h2><div class="plot"><canvas id="skillChart"></canvas></div><p class="muted" id="skillNote">전체 기준으로 요구 수준을 비교합니다.</p></div>
+<div class="card"><h2>신입·경력별 기술 스택 수요</h2><div class="plot"><canvas id="audienceChart"></canvas></div><p class="muted">기술별 신입·경력 공고 등장 횟수 비교</p></div>
+<div class="card"><h2>학습 로드맵 진행 상황</h2><div class="plot"><canvas id="roadmapChart"></canvas></div><p class="muted">Notion 학습 로드맵 DB의 완료 체크 반영</p></div>
+</section>
+<section class="card" style="margin-top:12px"><h2>현재 학습 우선순위</h2><div class="road" id="roadmapItems"><p class="muted">불러오는 중...</p></div></section>
+<p class="muted footer" id="updated"></p>
+</main><script>
+const el=id=>document.getElementById(id);
+let cache=null, charts={};
+function textValue(p){if(!p)return '';if(p.type==='title'||p.type==='rich_text')return (p[p.type]||[]).map(v=>v.plain_text).join('');if(p.type==='select')return p.select?.name||'';if(p.type==='checkbox')return p.checkbox?'완료':'미완료';if(p.type==='number')return String(p.number??'');return ''}
+const field=(o,names)=>{for(const name of names){const v=textValue(o.properties?.[name]);if(v)return v}return ''};
+const num=(o,name)=>Number(o.properties?.[name]?.number)||0;
+function plot(id,type,labels,datasets,options={}){charts[id]?.destroy();charts[id]=new Chart(el(id),{type,data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:datasets.length>1,position:'bottom'}},...options}})}
+const palette=['#7399c7','#89b8a6','#e1b46d','#ad9ac9','#d59595','#a2b6ce'];
+function render(){if(!cache)return;const {skills=[],tech=[],roadmap=[]}=cache,mode=el('audience').value;
+const techRows=tech.map(o=>({name:field(o,['기술']),all:num(o,'등장 횟수'),junior:num(o,'신입 등장'),career:num(o,'경력 등장')})).filter(x=>x.name);
+const skillRows=skills.map(o=>({name:field(o,['역량']),total:num(o,'합계'),required:num(o,'필수'),preferred:num(o,'우대'),other:num(o,'기타'),junior:num(o,'신입 등장'),career:num(o,'경력 등장'),verified:num(o,'검증 공고 수')})).filter(x=>x.name);
+const learning=roadmap.map(o=>({name:field(o,['학습 주제']),priority:field(o,['우선순위']),done:o.properties?.['완료']?.checkbox===true,url:o.url||''})).filter(x=>x.name);
+el('techCount').textContent=techRows.length;el('skillCount').textContent=skillRows.length;const verified=Math.max(0,...skillRows.map(x=>x.verified));el('verifiedCount').textContent=verified?verified+'건':'미집계';const complete=learning.filter(x=>x.done).length;el('progressCount').textContent=complete+' / '+learning.length;
+const key=mode==='all'?'all':mode;
+const top=techRows.slice().sort((a,b)=>b[key]-a[key]).slice(0,12);
+plot('techChart','bar',top.map(x=>x.name),[{label:'등장 횟수',data:top.map(x=>x[key]),backgroundColor:palette[0],borderRadius:4}],{indexAxis:'y',scales:{x:{beginAtZero:true,ticks:{precision:0}}}});
+const sTop=skillRows.slice().sort((a,b)=>b[mode==='all'?'total':mode]-a[mode==='all'?'total':mode]).slice(0,10);
+if(mode==='all'){plot('skillChart','bar',sTop.map(x=>x.name),[{label:'필수',data:sTop.map(x=>x.required),backgroundColor:palette[0]},{label:'우대',data:sTop.map(x=>x.preferred),backgroundColor:palette[1]},{label:'기타',data:sTop.map(x=>x.other),backgroundColor:palette[2]}],{indexAxis:'y',scales:{x:{stacked:true,beginAtZero:true,ticks:{precision:0}},y:{stacked:true}}});el('skillNote').textContent='전체 공고 기준 필수·우대·기타 분류';}
+else{plot('skillChart','bar',sTop.map(x=>x.name),[{label:mode==='junior'?'신입 등장':'경력 등장',data:sTop.map(x=>x[mode]),backgroundColor:palette[0]}],{indexAxis:'y',scales:{x:{beginAtZero:true,ticks:{precision:0}}}});el('skillNote').textContent='해당 집단별 필수/우대 구분값은 현재 DB에 없어 등장 횟수만 표시';}
+const comparison=techRows.slice().sort((a,b)=>b.all-a.all).slice(0,9);
+plot('audienceChart','bar',comparison.map(x=>x.name),[{label:'신입',data:comparison.map(x=>x.junior),backgroundColor:palette[1]},{label:'경력',data:comparison.map(x=>x.career),backgroundColor:palette[3]}],{indexAxis:'y',scales:{x:{beginAtZero:true,ticks:{precision:0}}}});
+plot('roadmapChart','doughnut',['완료','미완료'],[{label:'학습 주제',data:[complete,learning.length-complete],backgroundColor:[palette[1],'#dfe7ef']}],{plugins:{legend:{display:true,position:'bottom'}}});
+el('denominator').textContent='통계 기준: '+(verified? '검증 공고 '+verified+'건':'검증 공고 분모 미확정');
+el('notice').hidden=verified>0;
+const rank={'최우선':0,'높음':1,'심화':2};learning.sort((a,b)=>(a.done-b.done)||(rank[a.priority]??3)-(rank[b.priority]??3));const box=el('roadmapItems');box.replaceChildren();
+for(const r of learning){const row=document.createElement('div');row.className='roaditem';const badge=document.createElement('span');badge.className='pill'+(r.done?' done':'');badge.textContent=r.done?'완료':r.priority||'예정';const link=document.createElement('a');link.textContent=r.name;link.href=r.url||'#';link.target='_blank';link.rel='noopener noreferrer';row.append(badge,link);box.append(row)}
+if(!learning.length)box.textContent='학습 로드맵 데이터가 없습니다.';
+el('updated').textContent='마지막 조회: '+new Date().toLocaleString('ko-KR');
+}
+async function load(){try{el('error').hidden=true;const res=await fetch('/api/dashboard',{cache:'no-store'});if(!res.ok)throw new Error('Notion 조회 실패 (HTTP '+res.status+'). API 설정과 Integration 권한을 확인하세요.');cache=await res.json();render()}catch(e){el('error').textContent=e.message;el('error').hidden=false}}
+el('audience').onchange=render;el('refresh').onclick=load;window.addEventListener('load',load);
 </script></body></html>
