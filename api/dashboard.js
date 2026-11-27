@@ -1,26 +1,20 @@
-const IDS = {skills:'NOTION_SKILLS_ID',tech:'NOTION_TECH_ID',roadmap:'NOTION_ROADMAP_ID'};
-async function readDataSource(id,token){
-  const all=[];let cursor;
-  do{
-    const response=await fetch('https://api.notion.com/v1/data_sources/'+encodeURIComponent(id)+'/query',{
-      method:'POST',
-      headers:{'Authorization':'Bearer '+token,'Notion-Version':'2025-09-03','Content-Type':'application/json'},
-      body:JSON.stringify({page_size:100,...(cursor?{start_cursor:cursor}:{})})
-    });
-    if(!response.ok){const msg=await response.text();throw new Error('Notion '+response.status+': '+msg.slice(0,260))}
-    const data=await response.json();all.push(...(data.results||[]));cursor=data.has_more?data.next_cursor:null;
-  }while(cursor && all.length<3000);
-  return all;
+const ID_KEY='NOTION_JOBS_ID';
+const txt=p=>!p?'':p.type==='title'||p.type==='rich_text'?(p[p.type]||[]).map(t=>t.plain_text).join(''):p.type==='select'?(p.select?.name||''):'';
+const multi=p=>Array.isArray(p?.multi_select)?[...new Set(p.multi_select.map(t=>t.name).filter(Boolean))]:[];
+const prop=(o,k)=>o.properties?.[k];
+const dateValue=p=>p?.date?.end||p?.date?.start||null;
+function kstToday(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
+async function queryAll(id,token){let cursor,rows=[];do{const response=await fetch('https://api.notion.com/v1/data_sources/'+encodeURIComponent(id)+'/query',{method:'POST',headers:{Authorization:'Bearer '+token,'Notion-Version':'2025-09-03','Content-Type':'application/json'},body:JSON.stringify({page_size:100,...cursor?{start_cursor:cursor}:{}})});if(!response.ok)throw Error('Notion '+response.status+': '+(await response.text()).slice(0,200));const result=await response.json();rows.push(...(result.results||[]));cursor=result.has_more?result.next_cursor:null}while(cursor&&rows.length<5000);return rows;}
+function tally(rows,key){const map=new Map();rows.forEach(j=>(j[key]||[]).forEach(name=>map.set(name,(map.get(name)||0)+1)));return [...map].map(([name,count])=>({name,count})).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,'ko'));}
+function expClass(j){if(j.junior)return '신입 가능';const s=j.experience.toLowerCase().replace(/\s/g,'');if(!s||s.includes('무관'))return '미확인/무관';const m=s.match(/(\d+)(?:년|년차|~|-)/);if(m){const y=Number(m[1]);return y<=2?'경력 1~2년':y<=4?'경력 3~4년':y<=7?'경력 5~7년':'경력 8년 이상'}if(s.includes('경력'))return '경력 연차 미상';return '미확인/무관';}
+function aggregate(raw){const today=kstToday();const jobs=raw.map(o=>{const p=o.properties||{};return {junior:p['신입 가능']?.checkbox===true,experience:txt(p['경력 조건']),role:txt(p['직무'])||'미분류',status:txt(p['모집 상태']),verified:txt(p['검증 상태'])==='원문 확인',deadline:dateValue(p['마감일']),duties:multi(p['담당 업무']),traits:multi(p['인재상 키워드']),required:multi(p['필수 역량']),preferred:multi(p['우대 역량']),mentioned:multi(p['기타 언급']),stack:multi(p['기술 스택'])}});
+const confirmed=jobs.filter(j=>j.verified);
+const active=confirmed.filter(j=>j.status==='모집 중'&&j.deadline&&j.deadline.slice(0,10)>=today);
+const experienceOrder=['신입 가능','경력 1~2년','경력 3~4년','경력 5~7년','경력 8년 이상','경력 연차 미상','미확인/무관'];
+const map=new Map(experienceOrder.map(k=>[k,0]));jobs.forEach(j=>{const k=expClass(j);map.set(k,(map.get(k)||0)+1)});
+const types=jobs.map(j=>({...j,roles:[j.role]}));
+const perTech=new Map();
+confirmed.forEach(j=>{const a=new Set(j.required),b=new Set(j.preferred),c=new Set(j.mentioned);const all=new Set([...j.stack,...a,...b,...c]);for(const t of all){let p=perTech.get(t)||{name:t,required:0,preferred:0,mentioned:0};if(a.has(t))p.required++;else if(b.has(t))p.preferred++;else p.mentioned++;perTech.set(t,p)}});
+return {asOf:today,totals:{active:active.length,all:jobs.length,verified:confirmed.length,unverified:jobs.length-confirmed.length,activeUnknown:confirmed.filter(j=>j.status==='모집 중'&&!j.deadline).length},experience:[...map].map(([name,count])=>({name,count})),roles:tally(types,'roles'),duties:tally(confirmed,'duties'),skills:[...perTech.values()].sort((a,b)=>(b.required+b.preferred+b.mentioned)-(a.required+a.preferred+a.mentioned)),traits:tally(confirmed,'traits'),coverage:{duties:confirmed.filter(j=>j.duties.length).length,traits:confirmed.filter(j=>j.traits.length).length,skills:confirmed.filter(j=>j.stack.length||j.required.length||j.preferred.length||j.mentioned.length).length}};
 }
-export default async function handler(req,res){
-  res.setHeader('Cache-Control','public, s-maxage=60, stale-while-revalidate=300');
-  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
-  if(!process.env.NOTION_TOKEN)return res.status(503).json({error:'NOTION_TOKEN must be configured'});
-  try{
-    const entries=await Promise.all(Object.entries(IDS).map(async ([name,key])=>{
-      const id=process.env[key];if(!id)return [name,[]];
-      const rows=await readDataSource(id,process.env.NOTION_TOKEN);return [name,rows];
-    }));
-    return res.status(200).json(Object.fromEntries(entries));
-  }catch(e){console.error(e);return res.status(502).json({error:'Notion data retrieval failed; check Integration access, API version and data source IDs'});}
-}
+export default async function handler(req,res){res.setHeader('Cache-Control','public, s-maxage=60, stale-while-revalidate=300');if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});if(!process.env.NOTION_TOKEN||!process.env[ID_KEY])return res.status(503).json({error:'Notion environment variables missing'});try{const rows=await queryAll(process.env[ID_KEY],process.env.NOTION_TOKEN);return res.status(200).json(aggregate(rows))}catch(err){console.error(err);return res.status(502).json({error:'Notion API request failed'})}}
