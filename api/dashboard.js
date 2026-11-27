@@ -13,11 +13,8 @@ async function readDataSource(id,token){
   return all;
 }
 export default async function handler(req,res){
-  res.setHeader('Cache-Control','private, no-store');
+  res.setHeader('Cache-Control','public, s-maxage=60, stale-while-revalidate=300');
   if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
-  const pass=process.env.DASHBOARD_PASSWORD;
-  if(!pass)return res.status(503).json({error:'DASHBOARD_PASSWORD must be configured'});
-  if(req.headers['x-dashboard-password']!==pass)return res.status(401).json({error:'Unauthorized'});
   if(!process.env.NOTION_TOKEN)return res.status(503).json({error:'NOTION_TOKEN must be configured'});
   try{
     const entries=await Promise.all(Object.entries(IDS).map(async ([name,key])=>{
